@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>시스템 리소스 모니터</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0a0a1a;
+            --bg-secondary: #12122a;
+            --bg-card: rgba(25, 25, 50, 0.7);
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0c0;
+            --text-muted: #6060a0;
+            --accent-cyan: #00d4ff;
+            --accent-purple: #a855f7;
+            --accent-green: #22c55e;
+            --accent-orange: #f97316;
+            --accent-red: #ef4444;
+            --border-color: rgba(255, 255, 255, 0.1);
+            --gradient-primary: linear-gradient(135deg, #00d4ff 0%, #a855f7 100%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(ellipse at top left, rgba(0, 212, 255, 0.1) 0%, transparent 50%),
+                radial-gradient(ellipse at bottom right, rgba(168, 85, 247, 0.1) 0%, transparent 50%),
+                var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 32px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo h1 {
+            font-size: 1.4rem;
+            background: var(--gradient-primary);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .time-display {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--gradient-primary);
+            color: white;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 20px rgba(0, 212, 255, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .tracking-bar {
+            display: none;
+            align-items: center;
+            gap: 20px;
+            padding: 12px 32px;
+            background: rgba(239, 68, 68, 0.1);
+            border-bottom: 1px solid rgba(239, 68, 68, 0.3);
+            animation: pulse 2s infinite;
+        }
+
+        .tracking-bar.active {
+            display: flex;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                background: rgba(239, 68, 68, 0.1)
+            }
+
+            50% {
+                background: rgba(239, 68, 68, 0.2)
+            }
+        }
+
+        .tracking-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .tracking-icon {
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1
+            }
+
+            50% {
+                opacity: 0.3
+            }
+        }
+
+        .tracking-progress {
+            flex: 1;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .tracking-progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #ef4444, #f97316);
+            width: 0%;
+            transition: width 1s linear;
+        }
+
+        .dashboard {
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 16px;
+        }
+
+        @media(max-width:1200px) {
+            .summary-cards {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media(max-width:800px) {
+            .summary-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .summary-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(20px);
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .summary-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--gradient-primary);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .summary-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 40px rgba(0, 212, 255, 0.2);
+        }
+
+        .summary-card:hover::before {
+            opacity: 1;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .card-icon {
+            font-size: 1.2rem;
+        }
+
+        .card-title {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .card-value {
+            display: flex;
+            align-items: baseline;
+            gap: 4px;
+        }
+
+        .value-number {
+            font-size: 2.2rem;
+            font-weight: 700;
+        }
+
+        .value-unit {
+            font-size: 1rem;
+            color: var(--text-secondary);
+        }
+
+        .card-sub {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .mini-chart {
+            height: 50px;
+            margin-top: 12px;
+        }
+
+        .charts-section {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+        }
+
+        @media(max-width:1200px) {
+            .charts-section {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media(max-width:800px) {
+            .charts-section {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .chart-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(20px);
+        }
+
+        .chart-card.wide {
+            grid-column: span 2;
+        }
+
+        @media(max-width:800px) {
+            .chart-card.wide {
+                grid-column: span 1;
+            }
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .chart-header h3 {
+            font-size: 1rem;
+        }
+
+        .chart-info {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .chart-container {
+            height: 200px;
+            position: relative;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .detail-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .detail-value {
+            font-size: 1rem;
+            font-weight: 600;
+        }
+
+        .disk-item {
+            margin-bottom: 12px;
+        }
+
+        .disk-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .disk-mount {
+            font-weight: 600;
+        }
+
+        .disk-size {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .disk-bar {
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .disk-bar-fill {
+            height: 100%;
+            background: var(--gradient-primary);
+            transition: width 0.5s;
+        }
+
+        .disk-bar-fill.warning {
+            background: linear-gradient(90deg, #f97316, #eab308);
+        }
+
+        .disk-bar-fill.danger {
+            background: linear-gradient(90deg, #ef4444, #f97316);
+        }
+
+        .process-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            margin-bottom: 6px;
+        }
+
+        .process-name {
+            font-size: 0.85rem;
+            max-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .process-stats {
+            display: flex;
+            gap: 16px;
+            font-size: 0.8rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cpu-stat {
+            color: var(--accent-cyan);
+        }
+
+        .mem-stat {
+            color: var(--accent-purple);
+        }
+
+        .gpu-info {
+            display: flex;
+            gap: 24px;
+        }
+
+        .gpu-gauge {
+            width: 150px;
+            height: 150px;
+        }
+
+        .gpu-details {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .gpu-detail-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .gpu-unavailable {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-muted);
+        }
+
+        .footer {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            padding: 12px;
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border-color);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+
+<body>
+    <header class="header">
+        <div class="logo">
+            <span style="font-size:28px">📊</span>
+            <h1>시스템 리소스 모니터</h1>
+            <span id="system-info" style="margin-left:20px;color:var(--text-muted);font-size:0.85rem">연결 중...</span>
+        </div>
+        <div class="header-right">
+            <div class="time-display" id="current-time">--:--:--</div>
+            <button class="btn" id="start-tracking">⏱️ 5분 추적 시작</button>
+        </div>
+    </header>
+
+    <div class="tracking-bar" id="tracking-bar">
+        <div class="tracking-info">
+            <span class="tracking-icon">🔴</span>
+            <span style="color:var(--accent-red);font-weight:500">추적 중...</span>
+            <span id="tracking-time" style="color:var(--text-secondary)">00:00 / 05:00</span>
+        </div>
+        <div class="tracking-progress">
+            <div class="tracking-progress-bar" id="tracking-progress"></div>
+        </div>
+        <button class="btn" id="stop-tracking"
+            style="background:linear-gradient(90deg,#ef4444,#f97316);padding:6px 12px;font-size:0.8rem">중지</button>
+    </div>
+
+    <main class="dashboard">
+        <section class="summary-cards">
+            <div class="summary-card">
+                <div class="card-header"><span class="card-icon">🖥️</span><span class="card-title">CPU</span></div>
+                <div class="card-value"><span class="value-number" id="cpu-usage">0</span><span
+                        class="value-unit">%</span></div>
+                <div class="card-sub" id="cpu-temp">온도: --°C</div>
+                <div class="mini-chart"><canvas id="cpu-mini"></canvas></div>
+            </div>
+            <div class="summary-card">
+                <div class="card-header"><span class="card-icon">💾</span><span class="card-title">메모리</span></div>
+                <div class="card-value"><span class="value-number" id="mem-usage">0</span><span
+                        class="value-unit">%</span></div>
+                <div class="card-sub" id="mem-info">-- / -- GB</div>
+                <div class="mini-chart"><canvas id="mem-mini"></canvas></div>
+            </div>
+            <div class="summary-card">
+                <div class="card-header"><span class="card-icon">💿</span><span class="card-title">디스크</span></div>
+                <div class="card-value"><span class="value-number" id="disk-usage">0</span><span
+                        class="value-unit">%</span></div>
+                <div class="card-sub" id="disk-info">-- / -- GB</div>
+                <div class="mini-chart"><canvas id="disk-mini"></canvas></div>
+            </div>
+            <div class="summary-card">
+                <div class="card-header"><span class="card-icon">🌐</span><span class="card-title">네트워크</span></div>
+                <div class="card-value" style="flex-direction:column;gap:2px">
+                    <div style="display:flex;align-items:baseline;gap:4px"><span
+                            style="color:var(--accent-green)">↓</span><span class="value-number"
+                            style="font-size:1.4rem" id="net-rx">0</span><span class="value-unit"
+                            id="net-rx-unit">KB/s</span></div>
+                    <div style="display:flex;align-items:baseline;gap:4px"><span
+                            style="color:var(--accent-orange)">↑</span><span class="value-number"
+                            style="font-size:1.4rem" id="net-tx">0</span><span class="value-unit"
+                            id="net-tx-unit">KB/s</span></div>
+                </div>
+                <div class="mini-chart"><canvas id="net-mini"></canvas></div>
+            </div>
+            <div class="summary-card">
+                <div class="card-header"><span class="card-icon">🎮</span><span class="card-title">GPU</span></div>
+                <div class="card-value"><span class="value-number" id="gpu-usage">--</span><span
+                        class="value-unit">%</span></div>
+                <div class="card-sub" id="gpu-temp">온도: --°C</div>
+                <div class="mini-chart"><canvas id="gpu-mini"></canvas></div>
+            </div>
+        </section>
+
+        <section class="charts-section">
+            <div class="chart-card wide">
+                <div class="chart-header">
+                    <h3>CPU 사용량 히스토리</h3><span class="chart-info" id="cpu-brand">-</span>
+                </div>
+                <div class="chart-container"><canvas id="cpu-history"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>메모리 사용량</h3>
+                </div>
+                <div class="chart-container"><canvas id="mem-chart"></canvas></div>
+                <div class="detail-row">
+                    <div class="detail-item"><span class="detail-label">전체</span><span class="detail-value"
+                            id="mem-total">--</span></div>
+                    <div class="detail-item"><span class="detail-label">사용</span><span class="detail-value"
+                            id="mem-used">--</span></div>
+                    <div class="detail-item"><span class="detail-label">여유</span><span class="detail-value"
+                            id="mem-free">--</span></div>
+                </div>
+            </div>
+            <div class="chart-card wide">
+                <div class="chart-header">
+                    <h3>네트워크 트래픽</h3>
+                </div>
+                <div class="chart-container"><canvas id="net-history"></canvas></div>
+                <div class="detail-row">
+                    <div class="detail-item"><span class="detail-label">총 다운로드</span><span class="detail-value"
+                            id="total-rx">--</span></div>
+                    <div class="detail-item"><span class="detail-label">총 업로드</span><span class="detail-value"
+                            id="total-tx">--</span></div>
+                </div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>디스크 현황</h3>
+                </div>
+                <div id="disk-list"></div>
+                <div class="detail-row">
+                    <div class="detail-item"><span class="detail-label">읽기</span><span class="detail-value"
+                            id="disk-read">0 MB/s</span></div>
+                    <div class="detail-item"><span class="detail-label">쓰기</span><span class="detail-value"
+                            id="disk-write">0 MB/s</span></div>
+                </div>
+            </div>
+            <div class="chart-card" id="gpu-section">
+                <div class="chart-header">
+                    <h3>GPU 상태</h3><span class="chart-info" id="gpu-name">-</span>
+                </div>
+                <div class="gpu-info" id="gpu-info">
+                    <div class="gpu-gauge"><canvas id="gpu-gauge"></canvas></div>
+                    <div class="gpu-details">
+                        <div class="gpu-detail-item"><span>사용률</span><span id="gpu-util">--%</span></div>
+                        <div class="gpu-detail-item"><span>온도</span><span id="gpu-temperature">--°C</span></div>
+                        <div class="gpu-detail-item"><span>메모리</span><span id="gpu-memory">-- / -- MB</span></div>
+                        <div class="gpu-detail-item"><span>팬 속도</span><span id="gpu-fan">--%</span></div>
+                        <div class="gpu-detail-item"><span>전력</span><span id="gpu-power">-- W</span></div>
+                    </div>
+                </div>
+                <div class="gpu-unavailable" id="gpu-unavailable" style="display:none">⚠️<p>GPU 모니터링 불가</p><small>NVIDIA
+                        GPU 필요</small></div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-header">
+                    <h3>상위 프로세스 (CPU)</h3>
+                </div>
+                <div id="process-list"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <span>시스템 리소스 모니터 v1.0</span>
+        <span>|</span>
+        <span>업데이트: 1초</span>
+    </footer>
+
+    <script>
+        const socket = io();
+
+        // 데이터 히스토리 (60초)
+        const history = { cpu: [], mem: [], netRx: [], netTx: [], gpu: [] };
+        const maxHistory = 60;
+
+        // 5분 추적 데이터
+        let trackingData = [];
+        let isTracking = false;
+        let trackingStart = 0;
+        let trackingInterval = null;
+
+        // 유틸 함수
+        const formatBytes = (bytes, decimals = 2) => {
+            if (bytes === 0) return '0 B';
+            const k = 1024, sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(decimals)) + ' ' + sizes[i];
+        };
+        const formatSpeed = (bytesPerSec) => {
+            if (bytesPerSec < 1024) return { value: bytesPerSec.toFixed(0), unit: 'B/s' };
+            if (bytesPerSec < 1048576) return { value: (bytesPerSec / 1024).toFixed(1), unit: 'KB/s' };
+            return { value: (bytesPerSec / 1048576).toFixed(2), unit: 'MB/s' };
+        };
+
+        // 시간 업데이트
+        setInterval(() => {
+            document.getElementById('current-time').textContent = new Date().toLocaleTimeString('ko-KR');
+        }, 1000);
+
+        // 차트 생성
+        const chartOptions = {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { display: false },
+                y: { display: true, min: 0, max: 100, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6060a0' } }
+            },
+            elements: { point: { radius: 0 }, line: { tension: 0.4 } },
+            animation: { duration: 0 }
+        };
+
+        const miniChartOptions = {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { display: false }, y: { display: false, min: 0, max: 100 } },
+            elements: { point: { radius: 0 }, line: { tension: 0.4, borderWidth: 2 } },
+            animation: { duration: 0 }
+        };
+
+        const createChart = (ctx, color, options = chartOptions) => new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array(maxHistory).fill(''),
+                datasets: [{ data: [], borderColor: color, backgroundColor: color.replace('1)', '0.1)'), fill: true }]
+            },
+            options
+        });
+
+        const cpuMini = createChart(document.getElementById('cpu-mini'), 'rgba(0, 212, 255, 1)', miniChartOptions);
+        const memMini = createChart(document.getElementById('mem-mini'), 'rgba(168, 85, 247, 1)', miniChartOptions);
+        const diskMini = createChart(document.getElementById('disk-mini'), 'rgba(34, 197, 94, 1)', miniChartOptions);
+        const gpuMini = createChart(document.getElementById('gpu-mini'), 'rgba(236, 72, 153, 1)', miniChartOptions);
+
+        const netMini = new Chart(document.getElementById('net-mini'), {
+            type: 'line',
+            data: {
+                labels: Array(maxHistory).fill(''),
+                datasets: [
+                    { data: [], borderColor: 'rgba(34, 197, 94, 1)', backgroundColor: 'rgba(34, 197, 94, 0.1)', fill: true },
+                    { data: [], borderColor: 'rgba(249, 115, 22, 1)', backgroundColor: 'rgba(249, 115, 22, 0.1)', fill: true }
+                ]
+            },
+            options: { ...miniChartOptions, scales: { x: { display: false }, y: { display: false, min: 0 } } }
+        });
+
+        const cpuHistory = createChart(document.getElementById('cpu-history'), 'rgba(0, 212, 255, 1)');
+
+        const netHistory = new Chart(document.getElementById('net-history'), {
+            type: 'line',
+            data: {
+                labels: Array(maxHistory).fill(''),
+                datasets: [
+                    { label: '다운로드', data: [], borderColor: 'rgba(34, 197, 94, 1)', backgroundColor: 'rgba(34, 197, 94, 0.1)', fill: true },
+                    { label: '업로드', data: [], borderColor: 'rgba(249, 115, 22, 1)', backgroundColor: 'rgba(249, 115, 22, 0.1)', fill: true }
+                ]
+            },
+            options: { ...chartOptions, plugins: { legend: { display: true, labels: { color: '#a0a0c0' } } }, scales: { ...chartOptions.scales, y: { ...chartOptions.scales.y, max: undefined } } }
+        });
+
+        const memChart = new Chart(document.getElementById('mem-chart'), {
+            type: 'doughnut',
+            data: {
+                labels: ['사용', '여유'],
+                datasets: [{ data: [0, 100], backgroundColor: ['rgba(168, 85, 247, 0.8)', 'rgba(255, 255, 255, 0.1)'], borderWidth: 0 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'bottom', labels: { color: '#a0a0c0' } } } }
+        });
+
+        const gpuGauge = new Chart(document.getElementById('gpu-gauge'), {
+            type: 'doughnut',
+            data: {
+                labels: ['사용', '여유'],
+                datasets: [{ data: [0, 100], backgroundColor: ['rgba(236, 72, 153, 0.8)', 'rgba(255, 255, 255, 0.1)'], borderWidth: 0 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } }
+        });
+
+        // 데이터 업데이트
+        const updateHistory = (arr, value) => { arr.push(value); if (arr.length > maxHistory) arr.shift(); };
+        const updateChart = (chart, data) => { chart.data.datasets[0].data = [...data]; chart.update('none'); };
+
+        socket.on('static-data', (data) => {
+            document.getElementById('system-info').textContent = `${data.os.hostname} | ${data.os.distro}`;
+            document.getElementById('cpu-brand').textContent = data.cpu.brand;
+            if (data.gpu !== 'N/A') document.getElementById('gpu-name').textContent = data.gpu;
+        });
+
+        socket.on('system-data', (data) => {
+            // CPU
+            document.getElementById('cpu-usage').textContent = data.cpu.usage.toFixed(1);
+            document.getElementById('cpu-temp').textContent = data.cpu.temperature ? `온도: ${data.cpu.temperature}°C` : '온도: --°C';
+            updateHistory(history.cpu, data.cpu.usage);
+            updateChart(cpuMini, history.cpu);
+            updateChart(cpuHistory, history.cpu);
+
+            // 메모리
+            document.getElementById('mem-usage').textContent = data.memory.usage.toFixed(1);
+            document.getElementById('mem-info').textContent = `${formatBytes(data.memory.used)} / ${formatBytes(data.memory.total)}`;
+            document.getElementById('mem-total').textContent = formatBytes(data.memory.total);
+            document.getElementById('mem-used').textContent = formatBytes(data.memory.used);
+            document.getElementById('mem-free').textContent = formatBytes(data.memory.free);
+            updateHistory(history.mem, data.memory.usage);
+            updateChart(memMini, history.mem);
+            memChart.data.datasets[0].data = [data.memory.usage, 100 - data.memory.usage];
+            memChart.update('none');
+
+            // 디스크
+            if (data.disk.disks.length > 0) {
+                const mainDisk = data.disk.disks[0];
+                document.getElementById('disk-usage').textContent = mainDisk.usage.toFixed(1);
+                document.getElementById('disk-info').textContent = `${formatBytes(mainDisk.used)} / ${formatBytes(mainDisk.size)}`;
+                updateHistory(history.mem, mainDisk.usage); // reuse history array
+
+                document.getElementById('disk-list').innerHTML = data.disk.disks.map(d => `
+          <div class="disk-item">
+            <div class="disk-header"><span class="disk-mount">${d.mount}</span><span class="disk-size">${formatBytes(d.used)} / ${formatBytes(d.size)}</span></div>
+            <div class="disk-bar"><div class="disk-bar-fill ${d.usage > 90 ? 'danger' : d.usage > 75 ? 'warning' : ''}" style="width:${d.usage}%"></div></div>
+          </div>
+        `).join('');
+            }
+            document.getElementById('disk-read').textContent = formatBytes(data.disk.io.read) + '/s';
+            document.getElementById('disk-write').textContent = formatBytes(data.disk.io.write) + '/s';
+
+            // 네트워크
+            const rx = formatSpeed(data.network.rxSpeed);
+            const tx = formatSpeed(data.network.txSpeed);
+            document.getElementById('net-rx').textContent = rx.value;
+            document.getElementById('net-rx-unit').textContent = rx.unit;
+            document.getElementById('net-tx').textContent = tx.value;
+            document.getElementById('net-tx-unit').textContent = tx.unit;
+            document.getElementById('total-rx').textContent = formatBytes(data.network.rxTotal);
+            document.getElementById('total-tx').textContent = formatBytes(data.network.txTotal);
+            updateHistory(history.netRx, data.network.rxSpeed / 1024);
+            updateHistory(history.netTx, data.network.txSpeed / 1024);
+            netMini.data.datasets[0].data = [...history.netRx];
+            netMini.data.datasets[1].data = [...history.netTx];
+            netMini.update('none');
+            netHistory.data.datasets[0].data = [...history.netRx];
+            netHistory.data.datasets[1].data = [...history.netTx];
+            netHistory.update('none');
+
+            // GPU
+            if (data.gpu && data.gpu.available && data.gpu.gpus.length > 0) {
+                const gpu = data.gpu.gpus[0];
+                document.getElementById('gpu-usage').textContent = gpu.usage.toFixed(0);
+                document.getElementById('gpu-temp').textContent = `온도: ${gpu.temperature}°C`;
+                document.getElementById('gpu-util').textContent = `${gpu.usage}%`;
+                document.getElementById('gpu-temperature').textContent = `${gpu.temperature}°C`;
+                document.getElementById('gpu-memory').textContent = `${gpu.memoryUsed} / ${gpu.memoryTotal} MB`;
+                document.getElementById('gpu-fan').textContent = `${gpu.fanSpeed}%`;
+                document.getElementById('gpu-power').textContent = `${gpu.power.toFixed(1)} W`;
+                document.getElementById('gpu-name').textContent = gpu.name;
+                updateHistory(history.gpu, gpu.usage);
+                updateChart(gpuMini, history.gpu);
+                gpuGauge.data.datasets[0].data = [gpu.usage, 100 - gpu.usage];
+                gpuGauge.update('none');
+                document.getElementById('gpu-info').style.display = 'flex';
+                document.getElementById('gpu-unavailable').style.display = 'none';
+            } else {
+                document.getElementById('gpu-info').style.display = 'none';
+                document.getElementById('gpu-unavailable').style.display = 'block';
+            }
+
+            // 프로세스
+            document.getElementById('process-list').innerHTML = data.processes.map(p => `
+        <div class="process-item">
+          <span class="process-name">${p.name}</span>
+          <div class="process-stats">
+            <span class="cpu-stat">CPU: ${p.cpu.toFixed(1)}%</span>
+            <span class="mem-stat">MEM: ${p.mem.toFixed(1)}%</span>
+          </div>
+        </div>
+      `).join('');
+
+            // 추적 데이터 저장
+            if (isTracking) trackingData.push(data);
+        });
+
+        // 5분 추적
+        document.getElementById('start-tracking').addEventListener('click', () => {
+            if (isTracking) return;
+            isTracking = true;
+            trackingData = [];
+            trackingStart = Date.now();
+            document.getElementById('tracking-bar').classList.add('active');
+            document.getElementById('start-tracking').disabled = true;
+
+            trackingInterval = setInterval(() => {
+                const elapsed = Date.now() - trackingStart;
+                const total = 5 * 60 * 1000;
+                const percent = Math.min((elapsed / total) * 100, 100);
+                const mins = Math.floor(elapsed / 60000);
+                const secs = Math.floor((elapsed % 60000) / 1000);
+                document.getElementById('tracking-time').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} / 05:00`;
+                document.getElementById('tracking-progress').style.width = percent + '%';
+
+                if (elapsed >= total) {
+                    stopTracking();
+                    generatePDF();
+                }
+            }, 1000);
+        });
+
+        document.getElementById('stop-tracking').addEventListener('click', stopTracking);
+
+        function stopTracking() {
+            isTracking = false;
+            clearInterval(trackingInterval);
+            document.getElementById('tracking-bar').classList.remove('active');
+            document.getElementById('start-tracking').disabled = false;
+        }
+
+        async function generatePDF() {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+
+            // 통계 계산
+            const cpuAvg = trackingData.reduce((s, d) => s + d.cpu.usage, 0) / trackingData.length;
+            const cpuMax = Math.max(...trackingData.map(d => d.cpu.usage));
+            const memAvg = trackingData.reduce((s, d) => s + d.memory.usage, 0) / trackingData.length;
+            const memMax = Math.max(...trackingData.map(d => d.memory.usage));
+
+            // PDF 생성
+            pdf.setFontSize(20);
+            pdf.text('System Resource Report', 105, 20, { align: 'center' });
+            pdf.setFontSize(12);
+            pdf.text(`Generated: ${new Date().toLocaleString('ko-KR')}`, 105, 30, { align: 'center' });
+            pdf.text(`Duration: 5 minutes (${trackingData.length} samples)`, 105, 38, { align: 'center' });
+
+            pdf.setFontSize(14);
+            pdf.text('CPU Statistics', 20, 55);
+            pdf.setFontSize(11);
+            pdf.text(`Average: ${cpuAvg.toFixed(2)}%`, 25, 65);
+            pdf.text(`Maximum: ${cpuMax.toFixed(2)}%`, 25, 72);
+
+            pdf.setFontSize(14);
+            pdf.text('Memory Statistics', 20, 90);
+            pdf.setFontSize(11);
+            pdf.text(`Average: ${memAvg.toFixed(2)}%`, 25, 100);
+            pdf.text(`Maximum: ${memMax.toFixed(2)}%`, 25, 107);
+
+            // 캔버스 캡처
+            const canvas = await html2canvas(document.querySelector('.charts-section'));
+            const imgData = canvas.toDataURL('image/png');
+            pdf.addImage(imgData, 'PNG', 10, 120, 190, 100);
+
+            pdf.save(`report_${new Date().toISOString().slice(0, 19).replace(/[:-]/g, '')}.pdf`);
+            alert('PDF 리포트가 생성되었습니다!');
+        }
+    </script>
+</body>
+
+</html>

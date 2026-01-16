@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>시스템 리소스 모니터</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- 헤더 -->
+    <header class="header">
+      <div class="header-left">
+        <div class="logo">
+          <span class="logo-icon">📊</span>
+          <h1>시스템 리소스 모니터</h1>
+        </div>
+        <div class="system-info" id="system-info">
+          <span class="info-item" id="hostname">로딩중...</span>
+          <span class="info-separator">|</span>
+          <span class="info-item" id="os-info">-</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="time-display" id="current-time">--:--:--</div>
+        <button class="btn btn-primary" id="start-tracking">
+          <span class="btn-icon">⏱️</span>
+          5분 추적 시작
+        </button>
+      </div>
+    </header>
+
+    <!-- 추적 상태 바 -->
+    <div class="tracking-bar" id="tracking-bar" style="display: none;">
+      <div class="tracking-info">
+        <span class="tracking-icon">🔴</span>
+        <span class="tracking-text">추적 중...</span>
+        <span class="tracking-time" id="tracking-time">00:00 / 05:00</span>
+      </div>
+      <div class="tracking-progress">
+        <div class="tracking-progress-bar" id="tracking-progress"></div>
+      </div>
+      <button class="btn btn-danger btn-sm" id="stop-tracking">중지</button>
+    </div>
+
+    <!-- 메인 대시보드 -->
+    <main class="dashboard">
+      <!-- 상단 요약 카드 -->
+      <section class="summary-cards">
+        <div class="summary-card cpu-card">
+          <div class="card-header">
+            <span class="card-icon">🖥️</span>
+            <span class="card-title">CPU</span>
+          </div>
+          <div class="card-value">
+            <span class="value-number" id="cpu-usage">0</span>
+            <span class="value-unit">%</span>
+          </div>
+          <div class="card-sub" id="cpu-temp">온도: --°C</div>
+          <div class="mini-chart">
+            <canvas id="cpu-mini-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="summary-card memory-card">
+          <div class="card-header">
+            <span class="card-icon">💾</span>
+            <span class="card-title">메모리</span>
+          </div>
+          <div class="card-value">
+            <span class="value-number" id="memory-usage">0</span>
+            <span class="value-unit">%</span>
+          </div>
+          <div class="card-sub" id="memory-info">-- / -- GB</div>
+          <div class="mini-chart">
+            <canvas id="memory-mini-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="summary-card disk-card">
+          <div class="card-header">
+            <span class="card-icon">💿</span>
+            <span class="card-title">디스크</span>
+          </div>
+          <div class="card-value">
+            <span class="value-number" id="disk-usage">0</span>
+            <span class="value-unit">%</span>
+          </div>
+          <div class="card-sub" id="disk-info">-- / -- GB</div>
+          <div class="mini-chart">
+            <canvas id="disk-mini-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="summary-card network-card">
+          <div class="card-header">
+            <span class="card-icon">🌐</span>
+            <span class="card-title">네트워크</span>
+          </div>
+          <div class="card-value dual">
+            <div class="dual-item">
+              <span class="dual-label">↓</span>
+              <span class="value-number" id="network-rx">0</span>
+              <span class="value-unit" id="network-rx-unit">KB/s</span>
+            </div>
+            <div class="dual-item">
+              <span class="dual-label">↑</span>
+              <span class="value-number" id="network-tx">0</span>
+              <span class="value-unit" id="network-tx-unit">KB/s</span>
+            </div>
+          </div>
+          <div class="mini-chart">
+            <canvas id="network-mini-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="summary-card gpu-card">
+          <div class="card-header">
+            <span class="card-icon">🎮</span>
+            <span class="card-title">GPU</span>
+          </div>
+          <div class="card-value">
+            <span class="value-number" id="gpu-usage">--</span>
+            <span class="value-unit">%</span>
+          </div>
+          <div class="card-sub" id="gpu-temp">온도: --°C</div>
+          <div class="mini-chart">
+            <canvas id="gpu-mini-chart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 상세 차트 영역 -->
+      <section class="charts-section">
+        <!-- CPU 상세 -->
+        <div class="chart-card wide">
+          <div class="chart-header">
+            <h3>CPU 사용량 히스토리</h3>
+            <span class="chart-info" id="cpu-brand">-</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="cpu-history-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- 메모리 상세 -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3>메모리 사용량</h3>
+          </div>
+          <div class="chart-container">
+            <canvas id="memory-chart"></canvas>
+          </div>
+          <div class="memory-details" id="memory-details">
+            <div class="detail-item">
+              <span class="detail-label">전체</span>
+              <span class="detail-value" id="mem-total">--</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">사용</span>
+              <span class="detail-value" id="mem-used">--</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">여유</span>
+              <span class="detail-value" id="mem-free">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 디스크 상세 -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3>디스크 현황</h3>
+          </div>
+          <div class="disk-list" id="disk-list">
+            <!-- 동적으로 생성 -->
+          </div>
+          <div class="disk-io" id="disk-io">
+            <div class="io-item">
+              <span class="io-label">읽기</span>
+              <span class="io-value" id="disk-read">0 MB/s</span>
+            </div>
+            <div class="io-item">
+              <span class="io-label">쓰기</span>
+              <span class="io-value" id="disk-write">0 MB/s</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 네트워크 상세 -->
+        <div class="chart-card wide">
+          <div class="chart-header">
+            <h3>네트워크 트래픽</h3>
+          </div>
+          <div class="chart-container">
+            <canvas id="network-history-chart"></canvas>
+          </div>
+          <div class="network-stats" id="network-stats">
+            <div class="stat-item">
+              <span class="stat-label">총 다운로드</span>
+              <span class="stat-value" id="total-rx">--</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">총 업로드</span>
+              <span class="stat-value" id="total-tx">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- GPU 상세 -->
+        <div class="chart-card" id="gpu-section">
+          <div class="chart-header">
+            <h3>GPU 상태</h3>
+            <span class="chart-info" id="gpu-name">-</span>
+          </div>
+          <div class="gpu-info" id="gpu-info">
+            <div class="gpu-gauge">
+              <canvas id="gpu-gauge-chart"></canvas>
+            </div>
+            <div class="gpu-details">
+              <div class="detail-item">
+                <span class="detail-label">사용률</span>
+                <span class="detail-value" id="gpu-util">--%</span>
+              </div>
+              <div class="detail-item">
+                <span class="detail-label">온도</span>
+                <span class="detail-value" id="gpu-temperature">--°C</span>
+              </div>
+              <div class="detail-item">
+                <span class="detail-label">메모리</span>
+                <span class="detail-value" id="gpu-memory">-- / -- MB</span>
+              </div>
+              <div class="detail-item">
+                <span class="detail-label">팬 속도</span>
+                <span class="detail-value" id="gpu-fan">--%</span>
+              </div>
+              <div class="detail-item">
+                <span class="detail-label">전력</span>
+                <span class="detail-value" id="gpu-power">-- W</span>
+              </div>
+            </div>
+          </div>
+          <div class="gpu-unavailable" id="gpu-unavailable" style="display: none;">
+            <span class="unavailable-icon">⚠️</span>
+            <p>GPU 모니터링을 사용할 수 없습니다.</p>
+            <small>NVIDIA GPU와 nvidia-smi가 필요합니다.</small>
+          </div>
+        </div>
+
+        <!-- 프로세스 정보 -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3>상위 프로세스 (CPU)</h3>
+          </div>
+          <div class="process-list" id="top-cpu-processes">
+            <!-- 동적으로 생성 -->
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 푸터 -->
+    <footer class="footer">
+      <span>시스템 리소스 모니터 v1.0</span>
+      <span class="footer-separator">|</span>
+      <span id="update-rate">업데이트: 1초</span>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="charts.js"></script>
+  <script src="pdfGenerator.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
